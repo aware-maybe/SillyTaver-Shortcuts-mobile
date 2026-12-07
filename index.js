@@ -1,0 +1,650 @@
+/*
+ * Mobile Text Shortcuts — a SillyTavern UI extension.
+ *
+ * Shows a bar of customizable text-shortcut buttons while you are typing
+ * (i.e. while the on-screen keyboard is up). Tapping a button inserts its
+ * text at the cursor without closing the keyboard.
+ *
+ * Uses only the public SillyTavern.getContext() API, so it does not depend on
+ * relative import paths and works whether it is installed per-user
+ * (data/<user>/extensions) or for all users (public/scripts/extensions/third-party).
+ */
+
+const MODULE = 'mobileTextShortcuts';
+const LOG = '[Mobile Text Shortcuts]';
+
+const DEFAULT_SHORTCUTS = [
+    { label: '*action*', text: '*{{selection}}*', send: false },
+    { label: '"speech"', text: '"{{selection}}"', send: false },
+    { label: '(OOC)', text: '(OOC: {{selection}})', send: false },
+    { label: '{{char}}', text: '{{char}}', send: false },
+    { label: '{{user}}', text: '{{user}}', send: false },
+    { label: '…', text: '…', send: false },
+    { label: '—', text: '—', send: false },
+    { label: '↵ newline', text: '\n', send: false },
+];
+
+const DEFAULT_SETTINGS = {
+    enabled: true,
+    showOnDesktop: false,
+    scope: 'chat',          // 'chat' | 'all'
+    position: 'docked',     // 'docked' | 'floating'
+    layout: 'scroll',       // 'scroll' | 'wrap'
+    size: 'medium',         // 'small' | 'medium' | 'large'
+    haptics: true,
+    resolveMacros: true,
+    shortcuts: DEFAULT_SHORTCUTS,
+};
+
+const MARKER_RE = /\{\{\s*(cursor|selection)\s*\}\}/gi;
+const MARKER_SPLIT_RE = /(\{\{\s*(?:cursor|selection)\s*\}\})/i;
+const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'tel']);
+
+/* ------------------------------------------------------------------ */
+/* Pure helpers (exported so they can be unit-tested outside ST)       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Turns a shortcut template into the text to insert and the caret offset.
+ * {{selection}} -> the currently highlighted text (or the caret spot if none).
+ * {{cursor}}    -> where the caret should end up.
+ * @param {string} template
+ * @param {string} selected
+ * @returns {{ text: string, caret: number }}
+ */
+export function buildInsertion(template, selected = '') {
+    const tpl = String(template ?? '');
+    const re = new RegExp(MARKER_RE.source, 'gi');
+    let out = '';
+    let last = 0;
+    let caret = -1;
+    let selStart = -1;
+    let hasSelMarker = false;
+    let m;
+
+    while ((m = re.exec(tpl)) !== null) {
+        out += tpl.slice(last, m.index);
+        if (m[1].toLowerCase() === 'cursor') {
+            if (caret < 0) caret = out.length;
+        } else {
+            hasSelMarker = true;
+            if (selStart < 0) selStart = out.length;
+            out += selected;
+        }
+        last = re.lastIndex;
+    }
+    out += tpl.slice(last);
+
+    if (caret < 0) {
+        caret = (hasSelMarker && !selected) ? selStart : out.length;
+    }
+    return { text: out, caret };
+}
+
+/**
+ * Cleans imported / stored shortcut data.
+ * @param {any} raw
+ * @returns {{label:string,text:string,send:boolean}[]}
+ */
+export function sanitizeShortcuts(raw) {
+    const list = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.shortcuts) ? raw.shortcuts : null);
+    if (!list) return null;
+    return list
+        .filter(x => x && typeof x === 'object')
+        .map(x => ({
+            label: typeof x.label === 'string' ? x.label : '',
+            text: typeof x.text === 'string' ? x.text : '',
+            send: Boolean(x.send),
+        }))
+        .filter(x => x.label || x.text);
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings                                                            */
+/* ------------------------------------------------------------------ */
+
+function ctx() {
+    return SillyTavern.getContext();
+}
+
+function getSettings() {
+    const store = ctx().extensionSettings;
+    if (!store[MODULE] || typeof store[MODULE] !== 'object') {
+        store[MODULE] = structuredClone(DEFAULT_SETTINGS);
+    }
+    const s = store[MODULE];
+    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+        if (s[key] === undefined) s[key] = structuredClone(value);
+    }
+    if (!Array.isArray(s.shortcuts)) s.shortcuts = structuredClone(DEFAULT_SHORTCUTS);
+    return s;
+}
+
+function save() {
+    ctx().saveSettingsDebounced();
+}
+
+function notify(type, msg) {
+    if (typeof toastr !== 'undefined' && toastr[type]) toastr[type](msg, 'Text Shortcuts');
+    else console.log(LOG, msg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Field detection                                                     */
+/* ------------------------------------------------------------------ */
+
+function isTouchDevice() {
+    try {
+        return window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    } catch {
+        return 'ontouchstart' in window;
+    }
+}
+
+function isTextField(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.closest('.mts-settings') || el.closest('#mts_bar')) return false;
+    if (el.readOnly || el.disabled) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName === 'INPUT') {
+        return TEXT_INPUT_TYPES.has((el.getAttribute('type') || '').toLowerCase());
+    }
+    return false;
+}
+
+function isChatInput(el) {
+    return Boolean(el) && el.id === 'send_textarea';
+}
+
+function isEligible(el) {
+    const s = getSettings();
+    if (!s.enabled) return false;
+    if (!s.showOnDesktop && !isTouchDevice()) return false;
+    if (!isTextField(el)) return false;
+    if (isChatInput(el)) return true;
+    return s.scope === 'all';
+}
+
+/* ------------------------------------------------------------------ */
+/* The shortcut bar                                                    */
+/* ------------------------------------------------------------------ */
+
+/** @type {HTMLDivElement|null} */
+let bar = null;
+/** @type {HTMLInputElement|HTMLTextAreaElement|null} */
+let activeField = null;
+let savedSelection = null;
+let hideTimer = null;
+
+function buildBar() {
+    bar = document.createElement('div');
+    bar.id = 'mts_bar';
+    bar.className = 'mts-bar';
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'Text shortcuts');
+    bar.hidden = true;
+    attachBarEvents(bar);
+    renderBar();
+}
+
+function renderBar() {
+    if (!bar) return;
+    const s = getSettings();
+    bar.classList.toggle('mts-wrap', s.layout === 'wrap');
+    bar.dataset.size = s.size;
+    bar.replaceChildren();
+
+    s.shortcuts.forEach((sc, i) => {
+        if (!sc || (!sc.label && !sc.text)) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mts-btn';
+        btn.tabIndex = -1;
+        btn.dataset.index = String(i);
+        btn.textContent = sc.label || sc.text.replace(/\n/g, '↵');
+        btn.title = sc.text;
+        if (sc.send) btn.classList.add('mts-send');
+        bar.append(btn);
+    });
+
+    refresh();
+}
+
+function attachBarEvents(el) {
+    let touch = null;
+    let lastTouchActivation = 0;
+
+    // Keeps the text box focused (and the keyboard open) when a button is pressed.
+    el.addEventListener('mousedown', e => e.preventDefault());
+
+    el.addEventListener('touchstart', e => {
+        const t = e.changedTouches[0];
+        touch = { x: t.clientX, y: t.clientY, moved: false };
+    }, { passive: true });
+
+    el.addEventListener('touchmove', e => {
+        if (!touch) return;
+        const t = e.changedTouches[0];
+        if (Math.abs(t.clientX - touch.x) > 8 || Math.abs(t.clientY - touch.y) > 8) touch.moved = true;
+    }, { passive: true });
+
+    el.addEventListener('touchcancel', () => { touch = null; }, { passive: true });
+
+    el.addEventListener('touchend', e => {
+        const moved = touch?.moved;
+        touch = null;
+        const btn = e.target instanceof Element ? e.target.closest('.mts-btn') : null;
+        if (!btn || moved) return; // a swipe to scroll the bar, not a tap
+        // Cancelling the touchend stops the browser from moving focus to the
+        // button, so the keyboard stays open.
+        e.preventDefault();
+        lastTouchActivation = Date.now();
+        activate(btn);
+    }, { passive: false });
+
+    // Mouse / keyboard (desktop) path.
+    el.addEventListener('click', e => {
+        const btn = e.target instanceof Element ? e.target.closest('.mts-btn') : null;
+        if (!btn) return;
+        e.preventDefault();
+        if (Date.now() - lastTouchActivation < 600) return;
+        activate(btn);
+    });
+}
+
+function showFor(field) {
+    if (!bar) return;
+    clearTimeout(hideTimer);
+    activeField = field;
+
+    if (!bar.childElementCount) {
+        bar.hidden = true;
+        return;
+    }
+
+    const s = getSettings();
+    const sendForm = document.getElementById('send_form');
+    const docked = isChatInput(field) && s.position === 'docked' && sendForm;
+
+    if (docked) {
+        if (bar.nextElementSibling !== sendForm) sendForm.before(bar);
+        bar.classList.add('mts-docked');
+        bar.classList.remove('mts-floating');
+        bar.style.top = '';
+        bar.style.left = '';
+        bar.style.width = '';
+    } else {
+        if (bar.parentElement !== document.body) document.body.append(bar);
+        bar.classList.add('mts-floating');
+        bar.classList.remove('mts-docked');
+    }
+
+    bar.classList.toggle('mts-not-chat', !isChatInput(field));
+    bar.hidden = false;
+    positionFloating();
+}
+
+function hideBar() {
+    if (bar) bar.hidden = true;
+    activeField = null;
+    savedSelection = null;
+}
+
+function refresh() {
+    if (!bar) return;
+    const focused = document.activeElement;
+    if (isEligible(focused)) showFor(focused);
+    else hideBar();
+}
+
+/** Keeps a floating bar sitting right on top of the on-screen keyboard. */
+function positionFloating() {
+    if (!bar || bar.hidden || !bar.classList.contains('mts-floating')) return;
+    const vv = window.visualViewport;
+    const height = bar.offsetHeight;
+    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const left = vv ? vv.offsetLeft : 0;
+    const width = vv ? vv.width : window.innerWidth;
+    bar.style.top = `${Math.max(0, Math.round(bottom - height))}px`;
+    bar.style.left = `${Math.round(left)}px`;
+    bar.style.width = `${Math.round(width)}px`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Inserting text                                                      */
+/* ------------------------------------------------------------------ */
+
+async function resolveMacros(template) {
+    const substitute = ctx().substituteParams;
+    if (typeof substitute !== 'function' || !template.includes('{{')) return template;
+
+    // Substitute everything except our own {{cursor}} / {{selection}} markers.
+    const parts = template.split(MARKER_SPLIT_RE);
+    for (let i = 0; i < parts.length; i += 2) {
+        if (!parts[i].includes('{{')) continue;
+        try {
+            const result = await substitute(parts[i]);
+            if (typeof result === 'string') parts[i] = result;
+        } catch (err) {
+            console.warn(LOG, 'Macro substitution failed', err);
+        }
+    }
+    return parts.join('');
+}
+
+function insertTemplate(field, template) {
+    let start = field.selectionStart;
+    let end = field.selectionEnd;
+    if (start == null || end == null) {
+        start = end = field.value.length;
+    }
+    const selected = field.value.slice(start, end);
+    const { text, caret } = buildInsertion(template, selected);
+    if (text === '' && start === end) return;
+
+    let inserted = false;
+    if (document.activeElement === field) {
+        try {
+            field.setSelectionRange(start, end);
+            // execCommand keeps native undo history and fires a real "input" event.
+            inserted = document.execCommand('insertText', false, text);
+        } catch {
+            inserted = false;
+        }
+    }
+    if (!inserted) {
+        field.setRangeText(text, start, end, 'end');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    const pos = start + caret;
+    try { field.setSelectionRange(pos, pos); } catch { /* not all inputs allow it */ }
+}
+
+async function activate(btn) {
+    const s = getSettings();
+    const shortcut = s.shortcuts[Number(btn.dataset.index)];
+    const field = activeField;
+    if (!shortcut || !field || !field.isConnected) return;
+
+    if (s.haptics && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(8); } catch { /* ignore */ }
+    }
+
+    // Fallback in case some browser still stole focus.
+    if (document.activeElement !== field) {
+        field.focus({ preventScroll: true });
+        if (savedSelection) {
+            try { field.setSelectionRange(savedSelection.start, savedSelection.end); } catch { /* ignore */ }
+        }
+    }
+
+    const chat = isChatInput(field);
+    let template = String(shortcut.text ?? '');
+    if (chat && s.resolveMacros) template = await resolveMacros(template);
+
+    insertTemplate(field, template);
+
+    if (chat && shortcut.send) {
+        document.getElementById('send_but')?.click();
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Global listeners                                                    */
+/* ------------------------------------------------------------------ */
+
+function bindGlobalEvents() {
+    document.addEventListener('focusin', e => {
+        if (isEligible(e.target)) showFor(e.target);
+    }, true);
+
+    document.addEventListener('focusout', e => {
+        const target = e.target;
+        if (target === activeField && target.selectionStart != null) {
+            savedSelection = { start: target.selectionStart, end: target.selectionEnd };
+        }
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+            const now = document.activeElement;
+            if (isEligible(now)) {
+                if (now !== activeField || bar.hidden) showFor(now);
+            } else {
+                hideBar();
+            }
+        }, 120);
+    }, true);
+
+    const vv = window.visualViewport;
+    if (vv) {
+        vv.addEventListener('resize', positionFloating);
+        vv.addEventListener('scroll', positionFloating);
+    }
+    window.addEventListener('resize', positionFloating);
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings panel                                                      */
+/* ------------------------------------------------------------------ */
+
+function iconButton(icon, title, onClick) {
+    const b = document.createElement('div');
+    b.className = `menu_button mts-icon-btn fa-solid ${icon}`;
+    b.title = title;
+    b.setAttribute('role', 'button');
+    b.addEventListener('click', onClick);
+    return b;
+}
+
+function renderList() {
+    const list = document.getElementById('mts_list');
+    if (!list) return;
+    const s = getSettings();
+    list.replaceChildren();
+
+    if (!s.shortcuts.length) {
+        const empty = document.createElement('div');
+        empty.className = 'mts-empty';
+        empty.textContent = 'No shortcuts yet. Tap Add to create one.';
+        list.append(empty);
+        return;
+    }
+
+    s.shortcuts.forEach((sc, i) => {
+        const item = document.createElement('div');
+        item.className = 'mts-item';
+
+        const top = document.createElement('div');
+        top.className = 'mts-item-top';
+
+        const label = document.createElement('input');
+        label.type = 'text';
+        label.className = 'text_pole mts-label';
+        label.placeholder = 'Button label';
+        label.value = sc.label;
+        label.addEventListener('input', () => {
+            sc.label = label.value;
+            save();
+            renderBar();
+        });
+
+        const sendWrap = document.createElement('label');
+        sendWrap.className = 'checkbox_label mts-send-toggle';
+        sendWrap.title = 'Send the message right after inserting (chat box only)';
+        const send = document.createElement('input');
+        send.type = 'checkbox';
+        send.checked = Boolean(sc.send);
+        send.addEventListener('change', () => {
+            sc.send = send.checked;
+            save();
+            renderBar();
+        });
+        const sendText = document.createElement('span');
+        sendText.textContent = 'Send';
+        sendWrap.append(send, sendText);
+
+        const up = iconButton('fa-arrow-up', 'Move up', () => move(i, -1));
+        const down = iconButton('fa-arrow-down', 'Move down', () => move(i, 1));
+        const del = iconButton('fa-trash-can', 'Delete', () => {
+            s.shortcuts.splice(i, 1);
+            save();
+            renderList();
+            renderBar();
+        });
+        del.classList.add('mts-danger');
+        if (i === 0) up.classList.add('disabled');
+        if (i === s.shortcuts.length - 1) down.classList.add('disabled');
+
+        top.append(label, sendWrap, up, down, del);
+
+        const text = document.createElement('textarea');
+        text.className = 'text_pole mts-text';
+        text.rows = 2;
+        text.placeholder = 'Text to insert, e.g. *{{selection}}*';
+        text.value = sc.text;
+        text.addEventListener('input', () => {
+            sc.text = text.value;
+            save();
+            renderBar();
+        });
+
+        item.append(top, text);
+        list.append(item);
+    });
+}
+
+function move(index, delta) {
+    const s = getSettings();
+    const target = index + delta;
+    if (target < 0 || target >= s.shortcuts.length) return;
+    const [item] = s.shortcuts.splice(index, 1);
+    s.shortcuts.splice(target, 0, item);
+    save();
+    renderList();
+    renderBar();
+}
+
+function exportShortcuts() {
+    const s = getSettings();
+    const data = JSON.stringify({ format: 'mobile-text-shortcuts', version: 1, shortcuts: s.shortcuts }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mobile-text-shortcuts.json';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function importShortcuts(file) {
+    try {
+        const parsed = JSON.parse(await file.text());
+        const clean = sanitizeShortcuts(parsed);
+        if (!clean) throw new Error('No shortcut list found in that file.');
+        getSettings().shortcuts = clean;
+        save();
+        renderList();
+        renderBar();
+        notify('success', `Imported ${clean.length} shortcut${clean.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+        console.error(LOG, err);
+        notify('error', `Import failed: ${err.message}`);
+    }
+}
+
+async function addSettingsPanel() {
+    const response = await fetch(new URL('settings.html', import.meta.url));
+    if (!response.ok) throw new Error(`Could not load settings.html (${response.status})`);
+    const html = await response.text();
+
+    const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+    if (!container) throw new Error('Extensions settings container not found');
+    container.insertAdjacentHTML('beforeend', html);
+
+    const s = getSettings();
+    const $id = id => document.getElementById(id);
+
+    const bindCheckbox = (id, key) => {
+        const el = $id(id);
+        el.checked = Boolean(s[key]);
+        el.addEventListener('change', () => {
+            s[key] = el.checked;
+            save();
+            renderBar();
+        });
+    };
+    const bindSelect = (id, key) => {
+        const el = $id(id);
+        el.value = s[key];
+        el.addEventListener('change', () => {
+            s[key] = el.value;
+            save();
+            renderBar();
+        });
+    };
+
+    bindCheckbox('mts_enabled', 'enabled');
+    bindCheckbox('mts_desktop', 'showOnDesktop');
+    bindCheckbox('mts_haptics', 'haptics');
+    bindCheckbox('mts_macros', 'resolveMacros');
+    bindSelect('mts_scope', 'scope');
+    bindSelect('mts_position', 'position');
+    bindSelect('mts_layout', 'layout');
+    bindSelect('mts_size', 'size');
+
+    $id('mts_add').addEventListener('click', () => {
+        s.shortcuts.push({ label: '', text: '', send: false });
+        save();
+        renderList();
+        const labels = document.querySelectorAll('#mts_list .mts-label');
+        labels[labels.length - 1]?.focus();
+    });
+
+    $id('mts_reset').addEventListener('click', () => {
+        if (!window.confirm('Replace all your shortcuts with the defaults?')) return;
+        s.shortcuts = structuredClone(DEFAULT_SHORTCUTS);
+        save();
+        renderList();
+        renderBar();
+    });
+
+    $id('mts_export').addEventListener('click', exportShortcuts);
+
+    const fileInput = $id('mts_import_file');
+    $id('mts_import').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        fileInput.value = '';
+        if (file) importShortcuts(file);
+    });
+
+    renderList();
+}
+
+/* ------------------------------------------------------------------ */
+/* Startup                                                             */
+/* ------------------------------------------------------------------ */
+
+async function init() {
+    try {
+        getSettings();
+        buildBar();
+        bindGlobalEvents();
+    } catch (err) {
+        console.error(LOG, 'Failed to start', err);
+        return;
+    }
+    try {
+        await addSettingsPanel();
+    } catch (err) {
+        console.error(LOG, 'Settings panel failed to load', err);
+    }
+    console.log(LOG, 'Loaded');
+}
+
+if (typeof window !== 'undefined' && window.SillyTavern?.getContext) {
+    if (typeof window.jQuery === 'function') window.jQuery(() => init());
+    else init();
+}

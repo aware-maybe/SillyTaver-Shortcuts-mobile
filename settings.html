@@ -1,0 +1,86 @@
+<div class="mts-settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>Mobile Text Shortcuts</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <label class="checkbox_label" for="mts_enabled">
+                <input type="checkbox" id="mts_enabled">
+                <span>Enabled</span>
+            </label>
+            <label class="checkbox_label" for="mts_desktop">
+                <input type="checkbox" id="mts_desktop">
+                <span>Also show on desktop / non-touch devices</span>
+            </label>
+            <label class="checkbox_label" for="mts_haptics">
+                <input type="checkbox" id="mts_haptics">
+                <span>Vibrate briefly on tap (Android only)</span>
+            </label>
+            <label class="checkbox_label" for="mts_macros">
+                <input type="checkbox" id="mts_macros">
+                <span>Fill in {{char}}, {{user}} and other macros when inserting into the chat box</span>
+            </label>
+
+            <div class="mts-field">
+                <label for="mts_scope">Show the bar for</label>
+                <select id="mts_scope" class="text_pole">
+                    <option value="chat">Chat input box only</option>
+                    <option value="all">All text boxes (message edits, character editor, etc.)</option>
+                </select>
+            </div>
+            <div class="mts-field">
+                <label for="mts_position">Position (chat box)</label>
+                <select id="mts_position" class="text_pole">
+                    <option value="docked">Docked directly above the chat input</option>
+                    <option value="floating">Floating on top of the keyboard</option>
+                </select>
+            </div>
+            <div class="mts-field">
+                <label for="mts_layout">Layout</label>
+                <select id="mts_layout" class="text_pole">
+                    <option value="scroll">One row, swipe sideways to scroll</option>
+                    <option value="wrap">Wrap onto several rows</option>
+                </select>
+            </div>
+            <div class="mts-field">
+                <label for="mts_size">Button size</label>
+                <select id="mts_size" class="text_pole">
+                    <option value="small">Small</option>
+                    <option value="medium">Medium</option>
+                    <option value="large">Large</option>
+                </select>
+            </div>
+
+            <hr class="sysHR">
+
+            <div class="mts-help">
+                <b>Shortcuts</b><br>
+                <small>
+                    Put <code>{{selection}}</code> in the text to wrap whatever you have highlighted
+                    (if nothing is highlighted, the cursor lands there instead). Put <code>{{cursor}}</code>
+                    to choose exactly where the cursor ends up. Tick <b>Send</b> to send the message right
+                    after inserting (chat box only).
+                </small>
+            </div>
+
+            <div id="mts_list" class="mts-list"></div>
+
+            <div class="mts-actions">
+                <div id="mts_add" class="menu_button menu_button_icon" title="Add a shortcut">
+                    <i class="fa-solid fa-plus"></i><span>Add</span>
+                </div>
+                <div id="mts_export" class="menu_button menu_button_icon" title="Download your shortcuts as a JSON file">
+                    <i class="fa-solid fa-file-export"></i><span>Export</span>
+                </div>
+                <div id="mts_import" class="menu_button menu_button_icon" title="Load shortcuts from a JSON file">
+                    <i class="fa-solid fa-file-import"></i><span>Import</span>
+                </div>
+                <div id="mts_reset" class="menu_button menu_button_icon" title="Restore the default shortcuts">
+                    <i class="fa-solid fa-rotate-left"></i><span>Reset</span>
+                </div>
+                <input type="file" id="mts_import_file" accept=".json,application/json" hidden>
+            </div>
+        </div>
+    </div>
+</div>
