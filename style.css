@@ -1,3 +1,32 @@
+/* ==========================================================================
+   Mobile Text Shortcuts — styles
+   Classic look: follows your SillyTavern theme, in the same design language
+   as Selective Chat Export (soft tinted surfaces, thin lines, accent pills).
+   All colours come from the --mts-* variables, which the Space Age layer at
+   the bottom of this file remaps.
+   ========================================================================== */
+
+.mts-bar,
+.mts-settings {
+    --mts-text: var(--SmartThemeBodyColor, #dcdcd2);
+    --mts-accent: var(--SmartThemeQuoteColor, #e18a24);
+    --mts-accent-ink: var(--SmartThemeBlurTintColor, #171717);
+    --mts-bg: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.85));
+    --mts-surface: color-mix(in srgb, var(--mts-text) 4%, transparent);
+    --mts-surface-2: color-mix(in srgb, var(--mts-text) 8%, transparent);
+    --mts-surface-3: color-mix(in srgb, var(--mts-text) 13%, transparent);
+    --mts-line: color-mix(in srgb, var(--mts-text) 12%, transparent);
+    --mts-muted: color-mix(in srgb, var(--mts-text) 62%, transparent);
+    --mts-accent-soft: color-mix(in srgb, var(--mts-accent) 16%, transparent);
+    --mts-accent-line: color-mix(in srgb, var(--mts-accent) 55%, transparent);
+    --mts-track-on: var(--mts-accent);
+    --mts-knob: var(--mts-text);
+    --mts-knob-on: var(--mts-accent-ink);
+    --mts-radius: 10px;
+    --mts-radius-sm: 7px;
+    --mts-tap: 38px;
+}
+
 /* ---------- Shortcut bar ---------- */
 
 .mts-bar {
@@ -6,17 +35,17 @@
     gap: 6px;
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 8px;
+    padding: 7px 8px;
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     touch-action: pan-x;
-    background-color: var(--SmartThemeBlurTintColor, rgba(23, 23, 23, 0.85));
+    background-color: var(--mts-bg);
     -webkit-backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
     backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px));
-    border-top: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    border-top: 1px solid var(--mts-line);
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -37,9 +66,9 @@
 }
 
 .mts-bar.mts-docked {
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    border: 1px solid var(--mts-line);
     border-bottom: none;
-    border-radius: 10px 10px 0 0;
+    border-radius: 12px 12px 0 0;
 }
 
 .mts-bar.mts-floating {
@@ -47,69 +76,191 @@
     left: 0;
     right: auto;
     z-index: 10050;
-    box-shadow: 0 -2px 8px var(--SmartThemeShadowColor, rgba(0, 0, 0, 0.4));
+    box-shadow: 0 -4px 14px var(--SmartThemeShadowColor, rgba(0, 0, 0, 0.4));
 }
 
-/* ---------- Buttons ---------- */
-
+/* chips: round pills, like Selective Chat's quick-filter chips */
 .mts-btn {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
-    padding: 6px 12px;
+    padding: 6px 13px;
     min-height: 36px;
     font-family: inherit;
-    font-size: 0.95em;
+    font-size: 0.92em;
     line-height: 1.1;
     white-space: nowrap;
-    color: var(--SmartThemeBodyColor, #dcdcd2);
-    background-color: var(--black30a, rgba(0, 0, 0, 0.3));
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
-    border-radius: 8px;
+    color: var(--mts-text);
+    background-color: var(--mts-surface);
+    border: 1px solid var(--mts-line);
+    border-radius: 999px;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s, border-color 0.15s, transform 0.08s;
+}
+
+.mts-btn:hover {
+    background-color: var(--mts-surface-2);
+    border-color: var(--mts-accent-line);
 }
 
 .mts-btn:active {
-    background-color: var(--white30a, rgba(255, 255, 255, 0.3));
+    background-color: var(--mts-surface-3);
     transform: scale(0.96);
 }
 
+/* shortcuts that send straight away get the accent */
+.mts-bar:not(.mts-not-chat) .mts-btn.mts-send {
+    color: var(--mts-accent);
+    background-color: var(--mts-accent-soft);
+    border-color: var(--mts-accent-line);
+}
+
 .mts-bar:not(.mts-not-chat) .mts-btn.mts-send::after {
-    content: " ➤";
+    content: "➤";
     font-size: 0.8em;
-    opacity: 0.7;
 }
 
 .mts-bar[data-size="small"] .mts-btn {
     min-height: 30px;
-    padding: 4px 9px;
+    padding: 4px 10px;
     font-size: 0.85em;
 }
 
 .mts-bar[data-size="large"] .mts-btn {
     min-height: 44px;
-    padding: 8px 16px;
-    font-size: 1.1em;
+    padding: 8px 17px;
+    font-size: 1.08em;
 }
 
 /* ---------- Settings panel ---------- */
 
+/* on/off options: switch rows, like Selective Chat's export options */
+.mts-settings .inline-drawer-content > .checkbox_label {
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 5px 0;
+    cursor: pointer;
+}
+
+.mts-settings .inline-drawer-content > .checkbox_label input[type="checkbox"] {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    width: 38px;
+    height: 22px;
+    margin: 0;
+    overflow: visible;
+    border-radius: 999px;
+    border: 1px solid var(--mts-line);
+    outline: none;
+    background: var(--mts-surface-3);
+    box-shadow: none;
+    transform: none;
+    filter: none;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.mts-settings .inline-drawer-content > .checkbox_label input[type="checkbox"]::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    clip-path: none;
+    box-shadow: none;
+    background: var(--mts-knob);
+    transform: none;
+    transition: transform 0.2s ease, background-color 0.2s;
+}
+
+.mts-settings .inline-drawer-content > .checkbox_label input[type="checkbox"]:checked {
+    background: var(--mts-track-on);
+    border-color: var(--mts-accent);
+}
+
+.mts-settings .inline-drawer-content > .checkbox_label input[type="checkbox"]:checked::before {
+    transform: translateX(16px);
+    background: var(--mts-knob-on);
+}
+
+.mts-settings input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--mts-accent);
+    outline-offset: 2px;
+}
+
+/* field labels: small caps, like Selective Chat's field labels */
 .mts-settings .mts-field {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin: 6px 0;
+    gap: 4px;
+    margin: 8px 0;
 }
 
+.mts-settings .mts-field > label {
+    font-size: 0.8em;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--mts-muted);
+}
+
+.mts-settings .text_pole {
+    min-height: var(--mts-tap);
+    margin: 0;
+    padding: 7px 11px;
+    color: var(--mts-text);
+    background: var(--mts-surface);
+    border: 1px solid var(--mts-line);
+    border-radius: var(--mts-radius-sm);
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+.mts-settings .text_pole:focus {
+    border-color: var(--mts-accent-line);
+    background: var(--mts-surface-2);
+}
+
+.mts-settings hr.sysHR {
+    margin: 6px 0;
+    border: 0;
+    height: 1px;
+    background: var(--mts-line);
+}
+
+/* help box, like Selective Chat's tag-rules help */
 .mts-settings .mts-help {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    color: var(--mts-muted);
+    background: var(--mts-surface);
+    border: 1px solid var(--mts-line);
+    border-radius: var(--mts-radius);
+}
+
+.mts-settings .mts-help b {
+    color: var(--mts-text);
 }
 
 .mts-settings .mts-help code {
     white-space: nowrap;
+    padding: 1px 6px;
+    font-family: var(--monoFontFamily, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    color: var(--mts-text);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #000) 55%, transparent);
+    border: 1px solid var(--mts-line);
+    border-radius: 5px;
 }
 
+/* shortcut cards, like Selective Chat's tag rules */
 .mts-settings .mts-list {
     display: flex;
     flex-direction: column;
@@ -119,69 +270,175 @@
 .mts-settings .mts-item {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 6px;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
-    border-radius: 8px;
-    background-color: var(--black30a, rgba(0, 0, 0, 0.2));
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--mts-line);
+    border-radius: var(--mts-radius);
+    background-color: var(--mts-surface-2);
 }
 
 .mts-settings .mts-item-top {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
 }
 
 .mts-settings .mts-label {
     flex: 1 1 auto;
     min-width: 0;
-    margin: 0;
+    font-weight: 600;
 }
 
 .mts-settings .mts-text {
-    margin: 0;
     width: 100%;
     box-sizing: border-box;
     resize: vertical;
-    font-family: var(--monoFontFamily, monospace);
+    font-family: var(--monoFontFamily, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 0.9em;
 }
 
+/* "Send" tick box, like Selective Chat's message checkboxes */
 .mts-settings .mts-send-toggle {
     flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
     margin: 0 4px;
+    font-size: 0.85em;
+    color: var(--mts-muted);
     white-space: nowrap;
+    cursor: pointer;
 }
 
+.mts-settings .mts-send-toggle input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border: 2px solid color-mix(in srgb, var(--mts-text) 40%, transparent);
+    border-radius: 6px;
+    outline: none;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    filter: none;
+    transition: background-color 0.12s, border-color 0.12s;
+}
+
+.mts-settings .mts-send-toggle input[type="checkbox"]::before {
+    box-shadow: inset 1em 1em var(--mts-accent-ink);
+}
+
+.mts-settings .mts-send-toggle input[type="checkbox"]:checked {
+    background: var(--mts-accent);
+    border-color: var(--mts-accent);
+}
+
+/* small icon buttons, like Selective Chat's rule delete button */
 .mts-settings .mts-icon-btn {
     flex: 0 0 auto;
     margin: 0;
-    min-width: 32px;
-    height: 32px;
+    padding: 0;
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
+    color: var(--mts-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--mts-radius-sm);
+    filter: none;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.mts-settings .mts-icon-btn:hover {
+    color: var(--mts-text);
+    background: var(--mts-surface-3);
 }
 
 .mts-settings .mts-icon-btn.disabled {
-    opacity: 0.35;
+    opacity: 0.3;
     pointer-events: none;
 }
 
 .mts-settings .mts-danger:hover {
-    color: var(--warning, #e44);
+    color: #e86a6a;
+    background: color-mix(in srgb, #e05252 18%, transparent);
 }
 
+/* action buttons, like Selective Chat's buttons */
 .mts-settings .mts-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin-top: 10px;
 }
 
+.mts-settings .mts-actions .menu_button {
+    flex: 1 1 auto;
+    width: auto;
+    gap: 8px;
+    margin: 0;
+    min-height: var(--mts-tap);
+    padding: 7px 14px;
+    color: var(--mts-text);
+    background: var(--mts-surface-2);
+    border: 1px solid var(--mts-line);
+    border-radius: var(--mts-radius-sm);
+    filter: none;
+    white-space: nowrap;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.mts-settings .mts-actions .menu_button:hover {
+    background: var(--mts-surface-3);
+    border-color: var(--mts-accent-line);
+}
+
+.mts-settings .mts-actions .menu_button i {
+    color: var(--mts-accent);
+}
+
+.mts-settings .mts-actions #mts_add {
+    color: var(--mts-accent);
+    background: var(--mts-accent-soft);
+    border-color: var(--mts-accent-line);
+}
+
 .mts-settings .mts-empty {
-    opacity: 0.7;
-    font-style: italic;
-    padding: 6px 0;
+    padding: 14px;
+    text-align: center;
+    font-size: 0.9em;
+    color: var(--mts-muted);
+    border: 1px dashed var(--mts-line);
+    border-radius: var(--mts-radius);
+}
+
+/* ---------- Touch devices: bigger targets ---------- */
+
+@media (pointer: coarse) {
+    .mts-bar,
+    .mts-settings {
+        --mts-tap: 44px;
+    }
+
+    .mts-settings .mts-icon-btn {
+        width: 40px;
+        min-width: 40px;
+        height: 40px;
+    }
+
+    /* 16px stops iOS Safari from zooming into inputs */
+    .mts-settings .text_pole {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mts-bar *,
+    .mts-settings * {
+        transition: none !important;
+    }
 }
 
 /* ==========================================================================
@@ -395,3 +652,33 @@ body.starkit-space-age .mts-settings #mts_add {
 }
 body.starkit-space-age .mts-settings #mts_add i { color: var(--sa-bg); }
 body.starkit-space-age .mts-settings .mts-empty { color: var(--sa-muted); }
+
+/* ---------- Space Age: remap the Classic colour variables ---------- */
+body.starkit-space-age :is(.mts-bar, .mts-settings) {
+    --mts-text: var(--sa-ink);
+    --mts-accent: var(--sa-orange);
+    --mts-accent-ink: var(--sa-bg);
+    --mts-bg: var(--sa-bg);
+    --mts-surface: var(--sa-surface);
+    --mts-surface-2: var(--sa-surface-2);
+    --mts-surface-3: #4a3527;
+    --mts-line: var(--sa-item-line);
+    --mts-muted: var(--sa-muted);
+    --mts-accent-soft: rgba(255, 122, 26, .14);
+    --mts-accent-line: rgba(255, 122, 26, .6);
+    --mts-track-on: var(--sa-track-on);
+    --mts-knob: var(--sa-muted);
+    --mts-knob-on: var(--sa-ink);
+}
+/* "send" chips keep the sunset underline, with orange text */
+body.starkit-space-age .mts-bar:not(.mts-not-chat) .mts-btn.mts-send {
+    color: var(--sa-orange);
+    background: var(--sa-surface-2);
+    border-color: var(--sa-btn-line);
+    border-bottom-color: var(--sa-orange);
+}
+body.starkit-space-age .mts-settings .mts-help {
+    background: var(--sa-surface);
+    border: 1.5px solid var(--sa-item-line);
+    border-radius: 12px;
+}
