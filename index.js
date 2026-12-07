@@ -627,8 +627,21 @@ async function addSettingsPanel() {
 /* Startup                                                             */
 /* ------------------------------------------------------------------ */
 
+/* ---------- Starkit look ----------
+ * The Starkit extensions share two looks: Space Age (the default) and Classic, which
+ * follows your SillyTavern theme. The Starkit Hangar has the switch. It saves the choice
+ * in extensionSettings.starkit.style and toggles the class on <body> for every Starkit
+ * extension at once. This applies the saved choice even when the Hangar is not installed. */
+function applyStarkitStyle() {
+    try {
+        const style = SillyTavern.getContext().extensionSettings?.starkit?.style;
+        document.body.classList.toggle('starkit-space-age', style !== 'classic');
+    } catch { /* keep the current look */ }
+}
+
 async function init() {
     try {
+        applyStarkitStyle();
         getSettings();
         buildBar();
         bindGlobalEvents();
