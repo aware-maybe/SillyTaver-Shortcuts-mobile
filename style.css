@@ -71,12 +71,104 @@
     border-radius: 12px 12px 0 0;
 }
 
-.mts-bar.mts-floating {
+.mts-bar.mts-keyboard {
     position: fixed;
     left: 0;
     right: auto;
     z-index: 10050;
     box-shadow: 0 -4px 14px var(--SmartThemeShadowColor, rgba(0, 0, 0, 0.4));
+}
+
+/* Floating: a pill you can open, close and drag. Its handle sits at the right end. */
+.mts-chips {
+    display: contents;
+}
+
+.mts-pill-handle {
+    display: none;
+}
+
+.mts-bar.mts-pill {
+    overflow: visible;
+    touch-action: manipulation;
+}
+
+.mts-bar.mts-pill .mts-chips {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    touch-action: pan-x;
+}
+
+.mts-bar.mts-pill .mts-chips::-webkit-scrollbar {
+    display: none;
+}
+
+.mts-bar.mts-pill.mts-wrap .mts-chips {
+    flex-wrap: wrap;
+    overflow-x: hidden;
+}
+
+.mts-bar.mts-pill.mts-pill-closed .mts-chips {
+    display: none;
+}
+
+.mts-bar.mts-pill {
+    position: fixed;
+    right: auto;
+    z-index: 10050;
+    width: auto;
+    padding: 5px;
+    padding-left: 8px;
+    border: 1px solid var(--mts-line);
+    border-radius: 999px;
+    box-shadow: 0 4px 16px var(--SmartThemeShadowColor, rgba(0, 0, 0, 0.4));
+}
+
+.mts-bar.mts-pill.mts-wrap {
+    border-radius: 20px;
+}
+
+.mts-bar.mts-pill.mts-pill-closed {
+    padding: 5px;
+}
+
+.mts-bar.mts-pill.mts-pill-closed .mts-btn {
+    display: none;
+}
+
+.mts-bar.mts-pill .mts-pill-handle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--mts-tap);
+    height: var(--mts-tap);
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--mts-accent-line);
+    border-radius: 50%;
+    background: var(--mts-accent);
+    color: var(--mts-accent-ink);
+    font-size: 15px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.mts-bar.mts-pill.mts-pill-dragging {
+    opacity: 0.85;
+}
+
+.mts-bar.mts-pill.mts-pill-dragging .mts-pill-handle {
+    cursor: grabbing;
 }
 
 /* chips: round pills, like Selective Chat's quick-filter chips */
@@ -591,8 +683,27 @@ body.mts-space-age .mts-bar.mts-docked {
     border-radius: 16px 16px 0 0;
     background-origin: border-box;
 }
-body.mts-space-age .mts-bar.mts-floating {
+body.mts-space-age .mts-bar.mts-keyboard {
     box-shadow: 0 -6px 18px rgba(0, 0, 0, .45);
+}
+body.mts-space-age .mts-bar.mts-pill {
+    padding: 6px 6px 8px 9px;
+    background: var(--sa-bg);
+    border: 1.5px solid var(--sa-line);
+    border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+body.mts-space-age .mts-bar.mts-pill.mts-wrap {
+    border-radius: 22px;
+}
+body.mts-space-age .mts-bar.mts-pill.mts-pill-closed {
+    padding: 6px;
+}
+body.mts-space-age .mts-bar.mts-pill .mts-pill-handle {
+    color: var(--sa-bg);
+    background: linear-gradient(180deg, var(--sa-gold), var(--sa-orange));
+    border: 1.5px solid var(--sa-orange);
+    box-shadow: 0 3px 0 var(--sa-red);
 }
 body.mts-space-age .mts-btn {
     color: var(--sa-ink);

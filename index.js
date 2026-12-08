@@ -28,7 +28,9 @@ const DEFAULT_SETTINGS = {
     enabled: true,
     showOnDesktop: false,
     scope: 'chat',          // 'chat' | 'all'
-    position: 'docked',     // 'docked' | 'floating'
+    position: 'docked',     // 'docked' | 'floating' (a pill you can open, close and drag)
+    pillOpen: true,         // whether the floating pill shows its shortcuts
+    pillSpot: null,         // where the pill was dragged: { x, y } as fractions of the visible screen
     layout: 'scroll',       // 'scroll' | 'wrap'
     size: 'medium',         // 'small' | 'medium' | 'large'
     haptics: true,
@@ -184,6 +186,7 @@ function buildBar() {
     bar.setAttribute('aria-label', 'Text shortcuts');
     bar.hidden = true;
     attachBarEvents(bar);
+    attachPillHandle(bar);
     renderBar();
 }
 
@@ -193,6 +196,11 @@ function renderBar() {
     bar.classList.toggle('mts-wrap', s.layout === 'wrap');
     bar.dataset.size = s.size;
     bar.replaceChildren();
+    // The chips sit in their own strip, so in the floating pill they scroll on their own
+    // and never slide past the handle. Docked, the strip is invisible to the layout.
+    const chips = document.createElement('div');
+    chips.className = 'mts-chips';
+    bar.append(chips);
 
     s.shortcuts.forEach((sc, i) => {
         if (!sc || (!sc.label && !sc.text)) return;
@@ -204,8 +212,17 @@ function renderBar() {
         btn.textContent = sc.label || sc.text.replace(/\n/g, '↵');
         btn.title = sc.text;
         if (sc.send) btn.classList.add('mts-send');
-        bar.append(btn);
+        chips.append(btn);
     });
+
+    // The floating pill's handle: tap to open or close, drag to move. It goes last so the
+    // chips keep their colours in order; CSS hides it unless the bar is a pill.
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'mts-pill-handle';
+    handle.tabIndex = -1;
+    bar.append(handle);
+    paintPillState();
 
     refresh();
 }
@@ -235,6 +252,7 @@ function attachBarEvents(el) {
         touch = null;
         const btn = e.target instanceof Element ? e.target.closest('.mts-btn') : null;
         if (!btn || moved) return; // a swipe to scroll the bar, not a tap
+        if (Date.now() - lastPillToggle < 500) { e.preventDefault(); return; }
         // Cancelling the touchend stops the browser from moving focus to the
         // button, so the keyboard stays open.
         e.preventDefault();
@@ -248,6 +266,7 @@ function attachBarEvents(el) {
         if (!btn) return;
         e.preventDefault();
         if (Date.now() - lastTouchActivation < 600) return;
+        if (Date.now() - lastPillToggle < 500) return;
         activate(btn);
     });
 }
@@ -257,26 +276,29 @@ function showFor(field) {
     clearTimeout(hideTimer);
     activeField = field;
 
-    if (!bar.childElementCount) {
+    if (!bar.querySelector('.mts-btn')) {
         bar.hidden = true;
         return;
     }
 
     const s = getSettings();
     const sendForm = document.getElementById('send_form');
-    const docked = isChatInput(field) && s.position === 'docked' && sendForm;
+    // Floating: a pill you can open, close and drag, for every text box.
+    // Docked: above the chat box; other text boxes get a bar on top of the keyboard.
+    const mode = s.position === 'floating' ? 'pill'
+        : isChatInput(field) && sendForm ? 'docked'
+        : 'keyboard';
 
-    if (docked) {
+    if (mode === 'docked') {
         if (bar.nextElementSibling !== sendForm) sendForm.before(bar);
-        bar.classList.add('mts-docked');
-        bar.classList.remove('mts-floating');
-        bar.style.top = '';
-        bar.style.left = '';
-        bar.style.width = '';
-    } else {
-        if (bar.parentElement !== document.body) document.body.append(bar);
-        bar.classList.add('mts-floating');
-        bar.classList.remove('mts-docked');
+    } else if (bar.parentElement !== document.body) {
+        document.body.append(bar);
+    }
+    bar.classList.toggle('mts-docked', mode === 'docked');
+    bar.classList.toggle('mts-keyboard', mode === 'keyboard');
+    bar.classList.toggle('mts-pill', mode === 'pill');
+    if (mode === 'docked') {
+        for (const prop of ['top', 'left', 'width', 'maxWidth']) bar.style[prop] = '';
     }
 
     bar.classList.toggle('mts-not-chat', !isChatInput(field));
@@ -297,34 +319,172 @@ function refresh() {
     else hideBar();
 }
 
-/**
- * Keeps a floating bar sitting right on top of the on-screen keyboard, unless that would
- * cover what you are typing in. SillyTavern's message box and send button sit right on
- * top of the keyboard too, so for the chat box the bar moves up above the whole send area.
- */
-function positionFloating() {
-    if (!bar || bar.hidden || !bar.classList.contains('mts-floating')) return;
+/** The part of the page you can see, which shrinks while the keyboard is up. */
+function visibleArea() {
     const vv = window.visualViewport;
-    const height = bar.offsetHeight;
-    const viewTop = vv ? vv.offsetTop : 0;
-    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    const left = vv ? vv.offsetLeft : 0;
-    const width = vv ? vv.width : window.innerWidth;
+    return vv
+        ? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
+        : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+}
 
+function positionFloating() {
+    if (!bar || bar.hidden) return;
+    if (bar.classList.contains('mts-keyboard')) positionKeyboardBar();
+    else if (bar.classList.contains('mts-pill')) positionPill();
+}
+
+/**
+ * Keeps the bar for text boxes other than the chat box sitting right on top of the
+ * on-screen keyboard, unless that would cover the text box you are typing in.
+ */
+function positionKeyboardBar() {
+    const view = visibleArea();
+    const height = bar.offsetHeight;
+    const bottom = view.top + view.height;
     let top = bottom - height;
-    const sendForm = document.getElementById('send_form');
-    const keepClear = activeField && isChatInput(activeField) && sendForm ? sendForm : activeField;
-    if (keepClear) {
-        const box = keepClear.getBoundingClientRect();
+    if (activeField) {
+        const box = activeField.getBoundingClientRect();
         const covers = box.bottom > top && box.top < bottom;
         // Move up above it, as long as the bar still fits on screen. A very tall text box
         // has nowhere to go above, so the bar stays on the keyboard and only covers its end.
-        if (covers && box.top - height >= viewTop) top = box.top - height;
+        if (covers && box.top - height >= view.top) top = box.top - height;
     }
-
     bar.style.top = `${Math.max(0, Math.round(top))}px`;
+    bar.style.left = `${Math.round(view.left)}px`;
+    bar.style.width = `${Math.round(view.width)}px`;
+    bar.style.maxWidth = '';
+}
+
+const PILL_MARGIN = 8;
+/** When the pill last opened or closed. The pill can shift as it opens, and the tap's own
+ *  click must not land on a chip that has just slid under the finger. */
+let lastPillToggle = 0;
+/** While dragging, the handle's centre in page pixels; otherwise null. */
+let pillDrag = null;
+
+/** Where the pill's handle should be, in page pixels: dragged, saved or the default spot. */
+function pillHandleCentre(view, handleSize, height) {
+    if (pillDrag) return pillDrag.centre;
+    const spot = getSettings().pillSpot;
+    if (spot && Number.isFinite(spot.x) && Number.isFinite(spot.y)) {
+        return { x: view.left + spot.x * view.width, y: view.top + spot.y * view.height };
+    }
+    // Not moved yet: bottom right, a little above the chat box so it covers nothing.
+    let bottom = view.top + view.height;
+    const sendForm = document.getElementById('send_form');
+    const sendTop = sendForm ? sendForm.getBoundingClientRect().top : bottom;
+    if (sendTop > view.top + height + PILL_MARGIN * 2) bottom = Math.min(bottom, sendTop);
+    return {
+        x: view.left + view.width - PILL_MARGIN - 6 - handleSize / 2,
+        y: bottom - PILL_MARGIN - 6 - height / 2,
+    };
+}
+
+/** Puts the pill where it belongs, always fully on screen. Open, it grows to the left of its handle. */
+function positionPill() {
+    const view = visibleArea();
+    // Measure at the left edge, so the pill's old spot does not squeeze it.
+    bar.style.width = '';
+    bar.style.left = `${Math.round(view.left)}px`;
+    bar.style.maxWidth = `${Math.round(view.width - PILL_MARGIN * 2)}px`;
+    const handle = bar.querySelector('.mts-pill-handle');
+    const handleSize = handle ? handle.offsetWidth : 40;
+    const width = bar.offsetWidth;
+    const height = bar.offsetHeight;
+    const centre = pillHandleCentre(view, handleSize, height);
+
+    let left = centre.x + handleSize / 2 + PILL_MARGIN / 2 - width;
+    let top = centre.y - height / 2;
+    left = Math.min(Math.max(left, view.left + PILL_MARGIN), view.left + view.width - PILL_MARGIN - width);
+    top = Math.min(Math.max(top, view.top + PILL_MARGIN), view.top + view.height - PILL_MARGIN - height);
     bar.style.left = `${Math.round(left)}px`;
-    bar.style.width = `${Math.round(width)}px`;
+    bar.style.top = `${Math.round(top)}px`;
+}
+
+function paintPillState() {
+    if (!bar) return;
+    const open = getSettings().pillOpen !== false;
+    bar.classList.toggle('mts-pill-closed', !open);
+    const handle = bar.querySelector('.mts-pill-handle');
+    if (handle) {
+        handle.title = open ? 'Hide shortcuts (drag to move)' : 'Show shortcuts (drag to move)';
+        handle.setAttribute('aria-label', handle.title);
+        handle.setAttribute('aria-expanded', String(open));
+        handle.innerHTML = `<i class="fa-solid ${open ? 'fa-chevron-right' : 'fa-bolt'}" aria-hidden="true"></i>`;
+    }
+}
+
+function togglePill() {
+    lastPillToggle = Date.now();
+    const s = getSettings();
+    s.pillOpen = s.pillOpen === false;
+    save();
+    paintPillState();
+    positionFloating();
+}
+
+/** Tap the handle to open or close the pill; drag it to move the pill anywhere. */
+function attachPillHandle(el) {
+    let press = null;
+
+    el.addEventListener('pointerdown', e => {
+        const handle = e.target instanceof Element ? e.target.closest('.mts-pill-handle') : null;
+        if (!handle || !el.classList.contains('mts-pill') || (e.button ?? 0) !== 0) return;
+        const box = handle.getBoundingClientRect();
+        press = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            centre: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+            moved: false,
+        };
+        try { handle.setPointerCapture(e.pointerId); } catch { /* not supported */ }
+    });
+
+    el.addEventListener('pointermove', e => {
+        if (!press || e.pointerId !== press.id) return;
+        const dx = e.clientX - press.x;
+        const dy = e.clientY - press.y;
+        if (!press.moved && Math.hypot(dx, dy) < 8) return;
+        press.moved = true;
+        el.classList.add('mts-pill-dragging');
+        pillDrag = { centre: { x: press.centre.x + dx, y: press.centre.y + dy } };
+        positionPill();
+    });
+
+    const finish = e => {
+        if (!press || e.pointerId !== press.id) return;
+        const wasDrag = press.moved;
+        press = null;
+        el.classList.remove('mts-pill-dragging');
+        if (wasDrag && pillDrag) {
+            // Save where the handle ended up, after keeping the pill on screen.
+            const handle = el.querySelector('.mts-pill-handle');
+            const box = handle.getBoundingClientRect();
+            const view = visibleArea();
+            const s = getSettings();
+            s.pillSpot = {
+                x: (box.left + box.width / 2 - view.left) / view.width,
+                y: (box.top + box.height / 2 - view.top) / view.height,
+            };
+            pillDrag = null;
+            save();
+            positionPill();
+        } else if (e.type === 'pointerup') {
+            togglePill();
+        }
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', e => {
+        if (press && e.pointerId === press.id) pillDrag = null;
+        finish(e);
+        positionFloating();
+    });
+
+    // Cancelling the touch end stops the browser moving focus to the handle, so the keyboard stays open.
+    el.addEventListener('touchend', e => {
+        if (e.target instanceof Element && e.target.closest('.mts-pill-handle')) e.preventDefault();
+    }, { passive: false });
 }
 
 /* ------------------------------------------------------------------ */
