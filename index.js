@@ -297,15 +297,32 @@ function refresh() {
     else hideBar();
 }
 
-/** Keeps a floating bar sitting right on top of the on-screen keyboard. */
+/**
+ * Keeps a floating bar sitting right on top of the on-screen keyboard, unless that would
+ * cover what you are typing in. SillyTavern's message box and send button sit right on
+ * top of the keyboard too, so for the chat box the bar moves up above the whole send area.
+ */
 function positionFloating() {
     if (!bar || bar.hidden || !bar.classList.contains('mts-floating')) return;
     const vv = window.visualViewport;
     const height = bar.offsetHeight;
+    const viewTop = vv ? vv.offsetTop : 0;
     const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
     const left = vv ? vv.offsetLeft : 0;
     const width = vv ? vv.width : window.innerWidth;
-    bar.style.top = `${Math.max(0, Math.round(bottom - height))}px`;
+
+    let top = bottom - height;
+    const sendForm = document.getElementById('send_form');
+    const keepClear = activeField && isChatInput(activeField) && sendForm ? sendForm : activeField;
+    if (keepClear) {
+        const box = keepClear.getBoundingClientRect();
+        const covers = box.bottom > top && box.top < bottom;
+        // Move up above it, as long as the bar still fits on screen. A very tall text box
+        // has nowhere to go above, so the bar stays on the keyboard and only covers its end.
+        if (covers && box.top - height >= viewTop) top = box.top - height;
+    }
+
+    bar.style.top = `${Math.max(0, Math.round(top))}px`;
     bar.style.left = `${Math.round(left)}px`;
     bar.style.width = `${Math.round(width)}px`;
 }
@@ -421,6 +438,8 @@ function bindGlobalEvents() {
         vv.addEventListener('scroll', positionFloating);
     }
     window.addEventListener('resize', positionFloating);
+    // The chat box grows as you type more lines, which moves the send area up.
+    document.addEventListener('input', () => requestAnimationFrame(positionFloating), true);
 }
 
 /* ------------------------------------------------------------------ */
