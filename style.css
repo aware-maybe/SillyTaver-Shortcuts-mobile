@@ -389,6 +389,96 @@
     font-size: 0.9em;
 }
 
+/* buttons that add the special pieces to a shortcut's text */
+.mts-settings .mts-pieces {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.mts-settings .mts-pieces-lead {
+    font-size: 0.8em;
+    color: var(--mts-muted);
+}
+
+.mts-settings .mts-piece {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 11px;
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--mts-text);
+    background: var(--mts-surface-3);
+    border: 1px solid var(--mts-line);
+    border-radius: 999px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: background-color 0.12s, border-color 0.12s;
+}
+
+.mts-settings .mts-piece i {
+    color: var(--mts-accent);
+    font-size: 0.9em;
+}
+
+.mts-settings .mts-piece:hover {
+    border-color: var(--mts-accent-line);
+}
+
+.mts-settings .mts-piece:active {
+    background: var(--mts-accent-soft);
+}
+
+/* what the shortcut will insert */
+.mts-settings .mts-preview {
+    padding: 6px 10px;
+    font-size: 0.85em;
+    color: var(--mts-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--mts-surface);
+    border: 1px dashed var(--mts-line);
+    border-radius: var(--mts-radius-sm);
+}
+
+.mts-settings .mts-preview[hidden] {
+    display: none;
+}
+
+.mts-settings .mts-preview-lead {
+    color: var(--mts-muted);
+}
+
+.mts-settings .mts-preview-sample {
+    padding: 0 3px;
+    color: var(--mts-accent-ink);
+    background: var(--mts-accent);
+    border-radius: 3px;
+}
+
+.mts-settings .mts-preview-caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin: 0 1px;
+    vertical-align: text-bottom;
+    background: var(--mts-accent);
+    animation: mts-caret-blink 1.1s steps(1) infinite;
+}
+
+@keyframes mts-caret-blink {
+    50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mts-settings .mts-preview-caret { animation: none; }
+}
+
 /* "Send" tick box, like Selective Chat's message checkboxes */
 .mts-settings .mts-send-toggle {
     flex: 0 0 auto;
@@ -764,6 +854,25 @@ body.mts-space-age-panels .mts-settings #mts_add {
 }
 body.mts-space-age-panels .mts-settings #mts_add i { color: var(--sa-bg); }
 body.mts-space-age-panels .mts-settings .mts-empty { color: var(--sa-muted); }
+body.mts-space-age-panels .mts-settings .mts-piece {
+    font-family: var(--sa-mono);
+    font-weight: 700;
+    background: var(--sa-surface-2);
+    border: 1.5px solid var(--sa-btn-line);
+    border-bottom-width: 3px;
+}
+body.mts-space-age-panels .mts-settings .mts-piece:nth-of-type(3n+1) { border-bottom-color: var(--sa-red); }
+body.mts-space-age-panels .mts-settings .mts-piece:nth-of-type(3n+2) { border-bottom-color: var(--sa-orange); }
+body.mts-space-age-panels .mts-settings .mts-piece:nth-of-type(3n)   { border-bottom-color: var(--sa-gold); }
+body.mts-space-age-panels .mts-settings .mts-piece i { color: var(--sa-gold); }
+body.mts-space-age-panels .mts-settings .mts-piece:hover { border-color: var(--sa-gold); }
+body.mts-space-age-panels .mts-settings .mts-preview {
+    font-family: var(--sa-mono);
+    background: var(--sa-deep);
+    border-color: var(--sa-btn-line);
+}
+body.mts-space-age-panels .mts-settings .mts-preview-sample { color: var(--sa-bg); background: var(--sa-gold); }
+body.mts-space-age-panels .mts-settings .mts-preview-caret { background: var(--sa-orange); }
 
 /* ---------- Space Age: remap the Classic colour variables ---------- */
 body.mts-space-age .mts-bar,

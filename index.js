@@ -679,17 +679,126 @@ function renderList() {
         const text = document.createElement('textarea');
         text.className = 'text_pole mts-text';
         text.rows = 2;
-        text.placeholder = 'Text to insert, e.g. *{{selection}}*';
+        text.placeholder = 'Text to insert. Use the buttons below to add the highlighted text or the cursor spot.';
         text.value = sc.text;
+
+        const preview = document.createElement('div');
+        preview.className = 'mts-preview';
+        paintPreview(preview, sc.text);
+
         text.addEventListener('input', () => {
             sc.text = text.value;
             save();
             renderBar();
+            paintPreview(preview, sc.text);
         });
 
-        item.append(top, text);
+        item.append(top, text, buildPieceChips(text), preview);
         list.append(item);
     });
+}
+
+/* The pieces you can drop into a shortcut's text with a tap, so nobody has to type
+ * {{selection}} or {{cursor}} by hand. */
+const EDITOR_PIECES = [
+    { label: 'Highlighted text', icon: 'fa-i-cursor', insert: '{{selection}}', hint: 'Whatever you have highlighted goes here. With nothing highlighted, the cursor lands here instead.' },
+    { label: 'Cursor here', icon: 'fa-location-crosshairs', insert: '{{cursor}}', hint: 'Where the cursor ends up after the shortcut is inserted.' },
+    { label: '{{char}}', insert: '{{char}}', hint: "The character's name" },
+    { label: '{{user}}', insert: '{{user}}', hint: 'Your persona name' },
+    { label: '↵ New line', insert: '\n', hint: 'A line break' },
+];
+
+/** Puts a piece into the shortcut's text box at its cursor, replacing anything highlighted there. */
+function insertPiece(field, piece) {
+    let start = field.selectionStart ?? field.value.length;
+    let end = field.selectionEnd ?? start;
+    if (document.activeElement !== field && start === 0 && end === 0 && field.value) {
+        // Never been tapped into: add at the end, which is nearly always what you want.
+        start = end = field.value.length;
+    }
+    field.focus({ preventScroll: true });
+    field.setRangeText(piece, start, end, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** A row of buttons under a shortcut's text box that add the special pieces for you. */
+function buildPieceChips(field) {
+    const row = document.createElement('div');
+    row.className = 'mts-pieces';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Add to the text');
+
+    const lead = document.createElement('span');
+    lead.className = 'mts-pieces-lead';
+    lead.textContent = 'Add:';
+    row.append(lead);
+
+    let lastTouch = 0;
+    for (const piece of EDITOR_PIECES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'mts-piece';
+        chip.title = piece.hint;
+        if (piece.icon) {
+            const icon = document.createElement('i');
+            icon.className = `fa-solid ${piece.icon}`;
+            icon.setAttribute('aria-hidden', 'true');
+            chip.append(icon);
+        }
+        chip.append(document.createTextNode(piece.label));
+        // Keep the text box focused, so the keyboard stays up and the cursor stays put.
+        chip.addEventListener('mousedown', e => e.preventDefault());
+        chip.addEventListener('touchend', e => {
+            e.preventDefault();
+            lastTouch = Date.now();
+            insertPiece(field, piece.insert);
+        }, { passive: false });
+        chip.addEventListener('click', e => {
+            e.preventDefault();
+            if (Date.now() - lastTouch < 600) return;
+            insertPiece(field, piece.insert);
+        });
+        row.append(chip);
+    }
+    return row;
+}
+
+const PREVIEW_SAMPLE = '\uE000';
+const PREVIEW_CARET = '\uE001';
+
+/** Shows what a shortcut will do, with "your text" standing in for what you highlight. */
+function paintPreview(box, template) {
+    box.replaceChildren();
+    const tpl = String(template ?? '');
+    if (!tpl) {
+        box.hidden = true;
+        return;
+    }
+    box.hidden = false;
+    const { text, caret } = buildInsertion(tpl, PREVIEW_SAMPLE);
+    const shown = text.slice(0, caret) + PREVIEW_CARET + text.slice(caret);
+
+    const lead = document.createElement('span');
+    lead.className = 'mts-preview-lead';
+    lead.textContent = 'Preview: ';
+    box.append(lead);
+
+    for (const part of shown.split(/([\uE000\uE001])/)) {
+        if (!part) continue;
+        if (part === PREVIEW_SAMPLE) {
+            const mark = document.createElement('mark');
+            mark.className = 'mts-preview-sample';
+            mark.textContent = 'your text';
+            box.append(mark);
+        } else if (part === PREVIEW_CARET) {
+            const bar = document.createElement('span');
+            bar.className = 'mts-preview-caret';
+            bar.title = 'The cursor ends up here';
+            box.append(bar);
+        } else {
+            box.append(document.createTextNode(part));
+        }
+    }
 }
 
 function move(index, delta) {
